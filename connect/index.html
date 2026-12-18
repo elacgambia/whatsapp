@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Enterprise Life – Connect WhatsApp Business number</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 16px; color: #1c2b33; }
+    h1 { font-size: 1.4rem; }
+    button { background: #1877f2; color: #fff; border: 0; border-radius: 6px; padding: 12px 20px; font-size: 1rem; cursor: pointer; }
+    button:disabled { background: #9bbcf0; cursor: default; }
+    #log { margin-top: 24px; background: #f5f6f7; border-radius: 6px; padding: 12px; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .85rem; min-height: 3em; }
+    .ok { color: #0a7d32; font-weight: 600; }
+    .err { color: #b3261e; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Connect the Enterprise Life WhatsApp Business number</h1>
+  <p>This connects the existing WhatsApp Business app number to the Cloud API
+     (coexistence). Staff can keep using the WhatsApp Business app afterwards.</p>
+  <ol>
+    <li>Click the button and log in with the Facebook account that manages Enterprise Life.</li>
+    <li>Choose the <b>Enterprise Life</b> business portfolio.</li>
+    <li>When asked, choose to connect your <b>existing WhatsApp Business app</b> number and enter it.</li>
+    <li>On the phone: open the message from Facebook Business, tap <b>Connect</b>,
+        then confirm sharing chat history, and enter the code shown on screen.</li>
+  </ol>
+  <button id="start" disabled>Loading…</button>
+  <div id="log"></div>
+
+  <script>
+    const APP_ID = '1029539046258938';
+    const CONFIG_ID = '1189729803916486';
+    const GRAPH_VERSION = 'v24.0';
+
+    const logEl = document.getElementById('log');
+    const btn = document.getElementById('start');
+    function log(msg, cls) {
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = msg;
+      logEl.appendChild(line);
+    }
+    function report(payload) {
+      // Keeps non-secret results (IDs, events) in this browser and, when served by
+      // signup/server.py, on the local server too. On a static host the POST just fails.
+      try {
+        const all = JSON.parse(localStorage.getItem('wa_signup_results') || '[]');
+        all.push({ at: new Date().toISOString(), ...payload });
+        localStorage.setItem('wa_signup_results', JSON.stringify(all));
+      } catch {}
+      fetch('result', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ at: new Date().toISOString(), ...payload }) })
+        .catch(() => {});
+    }
+
+    // Session events from Embedded Signup (WABA id, phone number id, finish/cancel).
+    window.addEventListener('message', (event) => {
+      let host;
+      try { host = new URL(event.origin).hostname; } catch { return; }
+      if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return;
+      let data;
+      try { data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return; }
+      if (!data || data.type !== 'WA_EMBEDDED_SIGNUP') return;
+      if (data.event && data.event.startsWith('FINISH')) {
+        log('Finished: ' + data.event, 'ok');
+        log('WhatsApp account ID: ' + (data.data?.waba_id || '?'));
+        log('Phone number ID: ' + (data.data?.phone_number_id || '?'));
+      } else if (data.event === 'CANCEL') {
+        log('Cancelled at step: ' + (data.data?.current_step || '?') +
+            (data.data?.error_message ? ' – ' + data.data.error_message : ''), 'err');
+      } else {
+        log('Event: ' + JSON.stringify(data));
+      }
+      report({ kind: 'session', event: data.event, data: data.data });
+    });
+
+    window.fbAsyncInit = function () {
+      FB.init({ appId: APP_ID, autoLogAppEvents: true, xfbml: false, version: GRAPH_VERSION });
+      btn.disabled = false;
+      btn.textContent = 'Connect WhatsApp Business number';
+    };
+
+    btn.addEventListener('click', () => {
+      btn.disabled = true;
+      log('Opening Meta signup window…');
+      FB.login((response) => {
+        btn.disabled = false;
+        if (response.authResponse && response.authResponse.code) {
+          log('Meta returned an authorization code (not stored).', 'ok');
+          report({ kind: 'login', status: 'code_received' });
+        } else {
+          log('Login window closed without finishing: ' + JSON.stringify(response.status || response), 'err');
+          report({ kind: 'login', status: response.status || 'no_code' });
+        }
+      }, {
+        config_id: CONFIG_ID,
+        response_type: 'code',
+        override_default_response_type: true,
+        extras: {
+          setup: {},
+          featureType: 'whatsapp_business_app_onboarding',
+          sessionInfoVersion: '3'
+        }
+      });
+    });
+  </script>
+  <script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script>
+</body>
+</html>
